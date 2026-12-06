@@ -79,6 +79,18 @@ func Run(ctx context.Context, cfg Config) error {
 		if err == nil {
 			return nil
 		}
+		// os/exec copies the child's stderr in its own goroutine. If the child
+		// exits while the handshake is writing, the error can be returned
+		// before that copy finishes and the diagnostics would be lost.
+		if command.Process != nil {
+			_ = command.Process.Kill()
+			done := make(chan struct{})
+			go func() { _ = command.Wait(); close(done) }()
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+			}
+		}
 		if text := diagnostics.String(); text != "" {
 			return fmt.Errorf("%w: %s", err, text)
 		}

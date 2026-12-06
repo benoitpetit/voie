@@ -9,6 +9,7 @@
 ### Fixed
 
 - ACP model pinning no longer returns HTTP 502 when an agent answers `session/set_config_option` in more than 500 ms (Hermes resolves the model through its gateway); the fallback now waits up to 5 s, still bounded by the request deadline.
+- Bridge errors keep the child agent's stderr diagnostics even when it exits during the ACP handshake, removing a flaky test failure.
 
 ## v0.1.5 - 2026-11-27
 
