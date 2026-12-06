@@ -35,6 +35,7 @@ var ACPProviders = []ACPProviderSpec{
 	{Name: "qoder", Label: "Qoder", Binary: "qoder", AgentArgs: []string{"--acp"}, AuthLogin: []string{"login"}, Alias: "qd-auto", Model: "auto", Port: 8096},
 	{Name: "copilot-cli", Label: "GitHub Copilot CLI", Binary: "copilot", AgentArgs: []string{"--acp"}, AuthLogin: []string{"login"}, Alias: "cp-auto", Model: "auto", Port: 8097},
 	{Name: "cursor", Label: "Cursor", Binary: "agent", AgentArgs: []string{"acp"}, AuthLogin: []string{"login"}, Alias: "cu-auto", Model: "auto", Port: 8098},
+	{Name: "hermes", Label: "Hermes Agent", Binary: "hermes", AgentArgs: []string{"acp"}, AuthLogin: []string{"model"}, Alias: "hm-auto", Model: "auto", Port: 8099},
 }
 
 func ACPProviderSpecByName(name string) (ACPProviderSpec, bool) {

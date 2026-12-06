@@ -15,7 +15,13 @@ import (
 // trailingUpdateGrace is how long Prompt keeps collecting agent updates after
 // the prompt RPC responds. Some agents emit their final message chunk just
 // after the response; without this grace window that text is lost.
-const trailingUpdateGrace = 100 * time.Millisecond
+const (
+	trailingUpdateGrace = 100 * time.Millisecond
+	// Agents that only implement the snake_case ACP spelling may need more
+	// than a few hundred milliseconds to answer (Hermes resolves the model
+	// through its gateway). Keep a bound, but do not cut off a real answer.
+	setConfigFallbackTimeout = 5 * time.Second
+)
 
 // Client is a minimal JSON-RPC 2.0 client for an ACP agent over NDJSON.
 type Client struct {
@@ -171,7 +177,7 @@ func (c *Client) SetModel(ctx context.Context, sessionID, model string) error {
 	if err != nil && isMethodNotFound(err) {
 		// Agents that do not implement the camelCase method may also ignore
 		// the snake_case fallback; never block the caller indefinitely.
-		fallbackCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		fallbackCtx, cancel := context.WithTimeout(ctx, setConfigFallbackTimeout)
 		defer cancel()
 		_, err = c.call(fallbackCtx, "session/set_config_option", params)
 	}

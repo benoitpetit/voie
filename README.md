@@ -8,7 +8,7 @@ voie does not run models. Inference stays on the services it forwards to. Some
 providers work without an account, some need a token, and some start a local
 gateway or CLI toolchain on demand.
 
-The registry has 52 providers in five groups: keyless endpoints, token APIs,
+The registry has 53 providers in five groups: keyless endpoints, token APIs,
 coding agents over ACP, local gateways, and 16 third-party gateways. Only usable
 providers appear in the catalogue.
 

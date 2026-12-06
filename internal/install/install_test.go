@@ -193,6 +193,21 @@ func TestUninstallRemovesCliPackageAndBinary(t *testing.T) {
 	}
 }
 
+func TestBinaryPathFindsHermesCli(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := BinaryDir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(dir, "hermes")
+	if err := os.WriteFile(want, []byte(""), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := BinaryPath("hermes"); got != want {
+		t.Fatalf("BinaryPath = %q, want %q", got, want)
+	}
+}
+
 func TestBinaryPathFindsNpmPrefixLayout(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := filepath.Join(BinaryDir(), "node_modules", ".bin")

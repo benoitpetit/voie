@@ -52,6 +52,7 @@ var modelPrefixes = map[string]string{
 	"qoder":            "qd",
 	"copilot-cli":      "cp",
 	"cursor":           "cu",
+	"hermes":           "hm",
 	"omniroute":        "om",
 	"qoder2api":        "q2",
 	"windsurfapi":      "ws",

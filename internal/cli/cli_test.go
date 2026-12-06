@@ -438,7 +438,7 @@ func TestCliStateDetectsAllInstalledAgentCLIs(t *testing.T) {
 	previous := lookPath
 	lookPath = func(string) (string, error) { return "/usr/bin/agent", nil }
 	t.Cleanup(func() { lookPath = previous })
-	for _, name := range []string{"cline", "kiro", "antigravity", "codebuddy", "qoder", "cursor", "minimax-code", "devin", "copilot-cli"} {
+	for _, name := range []string{"cline", "kiro", "antigravity", "codebuddy", "qoder", "cursor", "minimax-code", "devin", "copilot-cli", "hermes"} {
 		if got := cliState(name); got != "installed" {
 			t.Errorf("cliState(%q) = %q, want installed", name, got)
 		}

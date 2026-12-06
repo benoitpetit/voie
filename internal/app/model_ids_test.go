@@ -12,6 +12,7 @@ func TestModelIDsArePrefixedByProvider(t *testing.T) {
 		{"duckai", "gpt-6-luna", "dk-gpt-6-luna"},
 		{"openrouter", "or-google-gemma-4-31b-it-free", "or-google-gemma-4-31b-it-free"},
 		{"blockrun", "blockrun-muse-glimmer-30b", "blockrun-muse-glimmer-30b"},
+		{"hermes", "auto", "hm-auto"},
 	} {
 		if got := app.PrefixModelID(tc.provider, tc.id); got != tc.want {
 			t.Errorf("PrefixModelID(%q, %q) = %q, want %q", tc.provider, tc.id, got, tc.want)

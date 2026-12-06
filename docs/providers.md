@@ -1,7 +1,7 @@
 # Providers
 
 voie forwards requests to public providers; it never runs a model locally.
-The registry has 52 providers in five groups. Only usable providers appear in
+The registry has 53 providers in five groups. Only usable providers appear in
 `voie models` and in routing.
 
 ## Keyless
@@ -26,12 +26,14 @@ the credential and which environment variable overrides the saved token.
 
 ## Coding agents
 
-`codebuddy`, `minimax-code`, `devin`, `qoder`, `copilot-cli`, and `cursor` use
-each product's official ACP interface. They run on your existing subscription
-and show `subscribe` in the price column.
+`codebuddy`, `minimax-code`, `devin`, `qoder`, `copilot-cli`, `cursor`, and
+`hermes` use each product's official ACP interface. They run on your existing
+subscription and show `subscribe` in the price column.
 
 `voie install <provider>` installs the agent CLI; `voie connect <provider>`
-starts its login flow.
+starts its login flow. Hermes Agent is the exception: install it with its own
+installer, run `hermes model` to pick a provider and model, then run
+`voie connect hermes`. voie bridges `hermes acp` and exposes it as `hm-auto`.
 
 ## Local gateways
 

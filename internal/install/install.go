@@ -106,6 +106,8 @@ func binaryName(provider string) string {
 		return "copilot"
 	case "cursor":
 		return "agent"
+	case "hermes":
+		return "hermes"
 	default:
 		return ""
 	}
@@ -167,6 +169,8 @@ func Install(ctx context.Context, provider string, runner Runner) (string, error
 			return "", fmt.Errorf("install cursor agent CLI: %w", err)
 		}
 		return filepath.Join(dir, "node_modules", ".bin", "agent"), nil
+	case "hermes":
+		return "", fmt.Errorf("install Hermes Agent with its official installer (https://hermes-agent.nousresearch.com/docs/getting-started/quickstart), then re-run voie connect hermes")
 	case "kiro":
 		if err := runner("npm", "install", "--prefix", dir, "kiro-cli"); err != nil {
 			return "", fmt.Errorf("install kiro-cli via npm: %w", err)

@@ -72,6 +72,8 @@ func KeyHelp(name string) []string {
 		return []string{"Run `copilot login`, or use a fine-grained GitHub token with Copilot Requests permission.", "Copilot Free includes limited chat/agent usage."}
 	case "cursor":
 		return []string{"Run `agent login`, or create a key at https://cursor.com/dashboard/api (CURSOR_API_KEY).", "Cursor has no guaranteed free model tier for automated use."}
+	case "hermes":
+		return []string{"Install Hermes Agent with the official installer, then run `hermes model` to choose a provider and model.", "voie connects through `hermes acp` (ACP over stdio) and uses your own Hermes credentials.", "Configure a model in Hermes first; `hm-auto` then follows whatever you selected."}
 	}
 	if spec, ok := ExternalGatewayByName(name); ok {
 		account, _ := ExternalGatewayAccount(name)
@@ -114,7 +116,7 @@ func connectableNames() []string {
 	names := []string{
 		"openrouter", "orcarouter", "groq", "google-ai-studio", "nvidia-nim", "zai", "mistral",
 		"cloudflare-ai", "cohere-trial", "requesty", "aihubmix", "anyapi", "beatapi", "iflytek-spark", "vlm-run", "runcrate", "9routerx", "freellmapi", "opencode-zen", "opencode-go",
-		"antigravity", "kiro", "cline", "codebuddy", "minimax-code", "devin", "qoder", "copilot-cli", "cursor",
+		"antigravity", "kiro", "cline", "codebuddy", "minimax-code", "devin", "qoder", "copilot-cli", "cursor", "hermes",
 	}
 	return names
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.6 - 2026-12-06
+
+### Added
+
+- Hermes Agent as a seventh ACP provider: `voie connect hermes` bridges `hermes acp` over stdio, exposes the agent's model catalogue as `hm-*` and uses the user's own Hermes credentials.
+
+### Fixed
+
+- ACP model pinning no longer returns HTTP 502 when an agent answers `session/set_config_option` in more than 500 ms (Hermes resolves the model through its gateway); the fallback now waits up to 5 s, still bounded by the request deadline.
+
 ## v0.1.5 - 2026-11-27
 
 ### Added

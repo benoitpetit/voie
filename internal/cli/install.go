@@ -94,7 +94,7 @@ func runInstallList(out io.Writer, verbose bool) error {
 			return err
 		}
 	}
-	for _, name := range []string{"cline", "kiro", "antigravity", "codebuddy", "minimax-code", "devin", "qoder", "copilot-cli", "cursor"} {
+	for _, name := range []string{"cline", "kiro", "antigravity", "codebuddy", "minimax-code", "devin", "qoder", "copilot-cli", "cursor", "hermes"} {
 		status := cliState(name)
 		if status == "installed" {
 			if strings.EqualFold(store.State(name), "connected") {

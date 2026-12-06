@@ -3,6 +3,8 @@ package clinebridge
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -52,6 +54,66 @@ func (a *fakeAgent) sent() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.written.String()
+}
+
+// slowFallbackAgent rejects the camelCase method and answers the snake_case
+// fallback slower than the old 500 ms deadline, the way Hermes ACP does when
+// it resolves a model through its gateway.
+type slowFallbackAgent struct {
+	mu        sync.Mutex
+	written   bytes.Buffer
+	responses chan string
+}
+
+func newSlowFallbackAgent() *slowFallbackAgent {
+	return &slowFallbackAgent{responses: make(chan string, 8)}
+}
+
+func (a *slowFallbackAgent) Write(p []byte) (int, error) {
+	var message struct {
+		ID     int    `json:"id"`
+		Method string `json:"method"`
+	}
+	_ = json.Unmarshal(p, &message)
+	a.mu.Lock()
+	a.written.Write(p)
+	a.mu.Unlock()
+	if message.Method == "session/setConfigOption" {
+		a.responses <- fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"error":{"code":-32601,"message":"Method not found"}}`+"\n", message.ID)
+		return len(p), nil
+	}
+	go func() {
+		time.Sleep(700 * time.Millisecond)
+		a.responses <- fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"result":{}}`+"\n", message.ID)
+	}()
+	return len(p), nil
+}
+
+func (a *slowFallbackAgent) Read(p []byte) (int, error) {
+	line, ok := <-a.responses
+	if !ok {
+		return 0, context.Canceled
+	}
+	return copy(p, line), nil
+}
+
+func (a *slowFallbackAgent) sent() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.written.String()
+}
+
+func TestSetModelWaitsForSlowSnakeCaseFallback(t *testing.T) {
+	agent := newSlowFallbackAgent()
+	client := NewClient(agent, agent)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := client.SetModel(ctx, "s1", "nous:openai/gpt-6-luna"); err != nil {
+		t.Fatalf("SetModel failed on a slow ACP fallback: %v", err)
+	}
+	if !strings.Contains(agent.sent(), "session/set_config_option") {
+		t.Fatalf("snake_case fallback was not attempted:\n%s", agent.sent())
+	}
 }
 
 func TestHandshakeSequence(t *testing.T) {

@@ -3,6 +3,7 @@ package providers
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/benoitpetit/voie/config"
@@ -18,6 +19,34 @@ func TestACPProvidersAreRegistered(t *testing.T) {
 		if _, ok := ACPProviderSpecByName(spec.Name); !ok {
 			t.Errorf("spec lookup failed for %q", spec.Name)
 		}
+	}
+}
+
+func TestHermesACPProviderSpec(t *testing.T) {
+	spec, ok := ACPProviderSpecByName("hermes")
+	if !ok {
+		t.Fatal("hermes ACP spec missing")
+	}
+	if spec.Binary != "hermes" {
+		t.Errorf("Binary = %q, want hermes", spec.Binary)
+	}
+	if got := strings.Join(spec.AgentArgs, " "); got != "acp" {
+		t.Errorf("AgentArgs = %q, want acp", got)
+	}
+	if got := strings.Join(spec.AuthLogin, " "); got != "model" {
+		t.Errorf("AuthLogin = %q, want model", got)
+	}
+	if spec.Alias != "hm-auto" {
+		t.Errorf("Alias = %q, want hm-auto", spec.Alias)
+	}
+	if spec.Model != "auto" {
+		t.Errorf("Model = %q, want auto", spec.Model)
+	}
+	if spec.Port != 8099 {
+		t.Errorf("Port = %d, want 8099", spec.Port)
+	}
+	if NewRegistry().Get("hermes") == nil {
+		t.Error("hermes is not registered")
 	}
 }
 
