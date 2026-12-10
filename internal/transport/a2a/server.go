@@ -176,9 +176,17 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request, request RPCRe
 	}
 }
 
+func bearerValue(r *http.Request) string {
+	value := r.Header.Get("Authorization")
+	if len(value) >= 7 && strings.EqualFold(value[:7], "Bearer ") {
+		return strings.TrimSpace(value[7:])
+	}
+	return strings.TrimSpace(value)
+}
+
 func ownerFor(r *http.Request) string {
-	sum := sha256.Sum256([]byte(r.Header.Get("Authorization") + "|" + r.Header.Get("X-Voie-Conversation-Scope")))
-	return hex.EncodeToString(sum[:])
+	summary := sha256.Sum256([]byte(bearerValue(r) + "|" + r.Header.Get("X-Voie-Conversation-Scope")))
+	return hex.EncodeToString(summary[:])
 }
 
 func (h *Handler) send(ctx context.Context, message Message, owner string) (Task, *RPCError) {
@@ -186,28 +194,42 @@ func (h *Handler) send(ctx context.Context, message Message, owner string) (Task
 	if err != nil {
 		return Task{}, err
 	}
-	contextID, realConversation, ctxErr := h.ensureContext(ctx, message)
-	if ctxErr != nil {
-		return Task{}, &RPCError{Code: codeUnavailable, Message: ctxErr.Error()}
-	}
-	if realConversation {
-		request.ConversationID = contextID
-	}
 	id := message.MessageID
 	if id == "" {
 		id = uuid.NewString()
 	}
 	callCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	if _, ok := h.store.create(id, owner, callCtx, cancel); !ok {
+
+	// Reserve before touching conversation storage so a capacity rejection
+	// cannot leave an orphan conversation behind.
+	if _, ok := h.store.reserve(id, owner, callCtx, cancel); !ok {
 		return Task{}, &RPCError{Code: codeUnavailable, Message: "task ID is already present or task store is at capacity"}
 	}
+	contextID, realConversation, ctxErr := h.ensureContext(ctx, message)
+	if ctxErr != nil {
+		h.store.release(id, owner)
+		return Task{}, &RPCError{Code: codeUnavailable, Message: ctxErr.Error()}
+	}
+	if realConversation {
+		request.ConversationID = contextID
+	}
+	if !h.store.commitContext(id, owner, contextID) {
+		if current, ok := h.store.get(id, owner); ok && current.Status.State == "TASK_STATE_CANCELED" {
+			return current, nil
+		}
+		h.store.release(id, owner)
+		return Task{}, &RPCError{Code: codeUnavailable, Message: "task store became unavailable"}
+	}
 	h.store.appendHistory(id, owner, message)
-	h.store.setStatus(id, owner, "TASK_STATE_WORKING")
+	if !h.store.setStatusIf(id, owner, "TASK_STATE_WORKING", "TASK_STATE_SUBMITTED") {
+		current, _ := h.store.get(id, owner)
+		return current, nil
+	}
 	var answer string
 	response, callErr := h.service.Complete(callCtx, request)
 	if callErr != nil {
-		h.store.setStatus(id, owner, "TASK_STATE_FAILED")
+		h.store.setStatusIf(id, owner, "TASK_STATE_FAILED", "TASK_STATE_WORKING", "TASK_STATE_SUBMITTED")
 		return Task{}, failureFor(callErr)
 	}
 	if len(response.Choices) > 0 {
@@ -215,7 +237,7 @@ func (h *Handler) send(ctx context.Context, message Message, owner string) (Task
 		request.ConversationID = response.ConversationID
 	}
 	if answer == "" {
-		h.store.setStatus(id, owner, "TASK_STATE_FAILED")
+		h.store.setStatusIf(id, owner, "TASK_STATE_FAILED", "TASK_STATE_WORKING", "TASK_STATE_SUBMITTED")
 		return Task{}, &RPCError{Code: codeUnavailable, Message: "upstream returned no text"}
 	}
 	task := Task{
@@ -224,7 +246,10 @@ func (h *Handler) send(ctx context.Context, message Message, owner string) (Task
 		Status:    TaskStatus{State: "TASK_STATE_COMPLETED", Timestamp: timestamp()},
 		Artifacts: []Artifact{{ArtifactID: uuid.NewString(), Parts: []Part{{Text: answer, MediaType: "text/plain"}}}},
 	}
-	h.store.setTask(id, owner, task)
+	if !h.store.complete(id, owner, task) {
+		current, _ := h.store.get(id, owner)
+		return current, nil
+	}
 	return task, nil
 }
 
@@ -233,24 +258,41 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, message Message
 	if rpcErr != nil {
 		return rpcErr
 	}
-	contextID, realConversation, ctxErr := h.ensureContext(r.Context(), message)
-	if ctxErr != nil {
-		return &RPCError{Code: codeUnavailable, Message: ctxErr.Error()}
-	}
-	if realConversation {
-		request.ConversationID = contextID
-	}
 	taskID := message.MessageID
 	if taskID == "" {
 		taskID = uuid.NewString()
 	}
 	callCtx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	if _, ok := h.store.create(taskID, owner, callCtx, cancel); !ok {
+
+	// Reserve before conversation creation, then commit the real context so
+	// the task is never visible with the task id as its context.
+	if _, ok := h.store.reserve(taskID, owner, callCtx, cancel); !ok {
 		return &RPCError{Code: codeUnavailable, Message: "task ID is already present or task store is at capacity"}
 	}
+	contextID, realConversation, ctxErr := h.ensureContext(r.Context(), message)
+	if ctxErr != nil {
+		h.store.release(taskID, owner)
+		return &RPCError{Code: codeUnavailable, Message: ctxErr.Error()}
+	}
+	if realConversation {
+		request.ConversationID = contextID
+	}
+	if !h.store.commitContext(taskID, owner, contextID) {
+		if current, ok := h.store.get(taskID, owner); ok && current.Status.State == "TASK_STATE_CANCELED" {
+			return &RPCError{Code: codeInvalidState, Message: "task is canceled"}
+		}
+		h.store.release(taskID, owner)
+		return &RPCError{Code: codeUnavailable, Message: "task store became unavailable"}
+	}
 	h.store.appendHistory(taskID, owner, message)
-	h.store.setStatus(taskID, owner, "TASK_STATE_WORKING")
+	if !h.store.setStatusIf(taskID, owner, "TASK_STATE_WORKING", "TASK_STATE_SUBMITTED") {
+		final, _ := h.store.get(taskID, owner)
+		if final.Status.State == "TASK_STATE_CANCELED" {
+			return &RPCError{Code: codeInvalidState, Message: "task is canceled"}
+		}
+		return &RPCError{Code: codeUnavailable, Message: "task store became unavailable"}
+	}
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -267,8 +309,13 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, message Message
 		writeSSE(w, flusher, event)
 	})
 	if callErr != nil {
-		h.store.setStatus(taskID, owner, "TASK_STATE_FAILED")
-		writeSSE(w, flusher, statusEvent(taskID, contextID, "TASK_STATE_FAILED"))
+		h.store.setStatusIf(taskID, owner, "TASK_STATE_FAILED", "TASK_STATE_WORKING", "TASK_STATE_SUBMITTED")
+		final, _ := h.store.get(taskID, owner)
+		state := "TASK_STATE_FAILED"
+		if final.Status.State == "TASK_STATE_CANCELED" {
+			state = "TASK_STATE_CANCELED"
+		}
+		writeSSE(w, flusher, statusEvent(taskID, contextID, state))
 		return nil
 	}
 	task := Task{
@@ -277,7 +324,11 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, message Message
 		Status:    TaskStatus{State: "TASK_STATE_COMPLETED", Timestamp: timestamp()},
 		Artifacts: []Artifact{{ArtifactID: taskID + "-artifact", Parts: []Part{{Text: answer.String(), MediaType: "text/plain"}}}},
 	}
-	h.store.setTask(taskID, owner, task)
+	if !h.store.complete(taskID, owner, task) {
+		final, _ := h.store.get(taskID, owner)
+		writeSSE(w, flusher, statusEvent(taskID, contextID, final.Status.State))
+		return nil
+	}
 	writeSSE(w, flusher, statusEvent(taskID, contextID, "TASK_STATE_COMPLETED"))
 	return nil
 }

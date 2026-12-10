@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.7 - 2026-12-10
+
+### Fixed
+
+- A2A tasks now expose the real conversation `contextId` while they are `WORKING`, instead of temporarily using the task ID. The task store reserves an invisible slot, commits the conversation ID before visibility, and releases it cleanly when the conversation cannot be created or capacity is reached.
+
+- Cancellation now wins over a late completion: `complete` refuses to overwrite `CANCELED` or `FAILED`, and streaming returns the final stored state instead of forcing `COMPLETED`.
+
+- A2A task limits are per owner (32 active tasks by default) in addition to the global 256-task cap, so a single client can no longer exhaust the shared store.
+
+- A2A bearer normalization ignores scheme case and duplicate spaces, so `Bearer`, `bearer` and extra spaces resolve to the same owner.
+
 ## v0.1.6 - 2026-12-06
 
 ### Added

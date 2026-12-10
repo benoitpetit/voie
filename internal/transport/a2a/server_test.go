@@ -289,11 +289,12 @@ func TestTaskStoreRejectsWhenAllRetainedTasksAreActive(t *testing.T) {
 	store := newTaskStore()
 	for i := 0; i < 256; i++ {
 		id := fmt.Sprintf("task-%03d", i)
-		store.create(id, "", context.Background(), nil)
-		store.setStatus(id, "", "TASK_STATE_WORKING")
+		owner := fmt.Sprintf("owner-%03d", i)
+		store.create(id, owner, context.Background(), nil)
+		store.setStatus(id, owner, "TASK_STATE_WORKING")
 	}
-	store.create("overflow", "", context.Background(), nil)
-	if len(store.tasks) > 256 || store.tasks[store.key("overflow", "")] != nil {
+	store.create("overflow", "overflow", context.Background(), nil)
+	if len(store.tasks) != 256 || store.tasks[store.key("overflow", "overflow")] != nil {
 		t.Fatalf("active task store exceeded its cap: %d entries", len(store.tasks))
 	}
 }
@@ -302,15 +303,16 @@ func TestTaskStoreEvictsTerminalTasksAtCapacity(t *testing.T) {
 	store := newTaskStore()
 	for i := 0; i < 256; i++ {
 		id := fmt.Sprintf("task-%03d", i)
-		store.create(id, "", context.Background(), nil)
-		store.setStatus(id, "", "TASK_STATE_WORKING")
+		owner := fmt.Sprintf("owner-%03d", i)
+		store.create(id, owner, context.Background(), nil)
+		store.setStatus(id, owner, "TASK_STATE_WORKING")
 	}
-	store.setStatus("task-000", "", "TASK_STATE_COMPLETED")
-	store.create("replacement", "", context.Background(), nil)
-	if len(store.tasks) != 256 || store.tasks[store.key("replacement", "")] == nil {
+	store.setStatus("task-000", "owner-000", "TASK_STATE_COMPLETED")
+	store.create("replacement", "replacement", context.Background(), nil)
+	if len(store.tasks) != 256 || store.tasks[store.key("replacement", "replacement")] == nil {
 		t.Fatalf("new task was not retained within the cap: %d entries", len(store.tasks))
 	}
-	if _, ok := store.get("task-000", ""); ok {
+	if _, ok := store.get("task-000", "owner-000"); ok {
 		t.Fatal("terminal task was not evicted")
 	}
 }
