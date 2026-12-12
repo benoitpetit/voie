@@ -1,97 +1,50 @@
-# OpenCode gateway setup
+# VOIE-managed local gateways
 
-`voie` can relay to OpenCode's free Zen catalogue and to the Go catalogue through
-a local `opencode-zen` gateway. The gateway holds the upstream credentials;
-applications calling `voie` never provide an account or an API key.
+VOIE can run selected local gateway processes as user-owned background daemons.
+They survive the command that started them and can be reused by VOIE or other
+local tools. The lifecycle manager records protected state and bounded logs
+under the user state directory; it only stops processes whose identity it can
+verify. It does not use systemd.
 
-Two providers use this gateway:
+## OpenCode2API
 
-| Provider | Model IDs | Upstream credential required in the gateway |
-| --- | --- | --- |
-| `opencode-zen` | `oc2a-*` | Existing OpenCode Zen key (or the anonymous lane, which is heavily restricted) |
-| `opencode-go` | `oc2ago-*` | **Go API key or Go OAuth — one of the two is mandatory** |
+VOIE owns one OpenCode2API instance on loopback:
 
-Go-catalogue IDs are included in an OpenCode Go subscription. They are
-"free" only from the caller's point of view: the subscription is billed to the
-gateway owner, not to the application calling `voie`.
+- API: `127.0.0.1:8090`
+- WebUI: `127.0.0.1:8091`
+- VOIE config and OAuth state: `~/.config/voie/gateways/opencode2api/opencode-zen.json`
 
-## The local key is not an OpenCode key
+By default, VOIE discovers the installed binary and source config in
+`~/.config/b0p/gateway/opencode2api` (source file `opencode-zen.json`). Override
+them with `VOIE_OPENCODE2API_BIN` and `VOIE_OPENCODE2API_CONFIG`. On first use,
+VOIE copies the source config, changes only the VOIE listeners and local API
+key, and protects the copy with directory mode `0700` and file mode `0600`.
+Subsequent starts reuse that copy so WebUI edits and OAuth state are preserved.
+The B0P config and its existing `127.0.0.1:46211` process are not modified or
+stopped.
 
-`OPENCODE_ZEN_KEY` (default `voie-local`) is the gateway's own loopback key.
-`voie` sends it only to `http://127.0.0.1:8090` as
-`Authorization: Bearer <local key>`. It is never forwarded to OpenCode. Its only
-purpose is to stop other local processes from using your gateway. If you change
-`server_keys` in the gateway configuration, set the same value in
-`OPENCODE_ZEN_KEY`.
+`OPENCODE_ZEN_KEY` (default `voie-local`) is only the local gateway bearer key.
+`voie connect opencode-go` saves that local key; it does not configure an
+OpenCode Go account. The key is sent to the loopback API, never upstream.
 
-The real upstream credential (your Zen key, a Go key, or an OAuth connection)
-lives in the gateway configuration file, `~/.config/opencode-zen/config.json`,
-with mode `600`. Keep that file private and out of version control.
+OpenCode Zen and Go use this same gateway. Go models are advertised only when
+the gateway reports both Go models and credentials. Configure a Go API key or
+complete Go OAuth in VOIE's WebUI at `http://127.0.0.1:8091`. This OAuth state
+is separate from B0P's.
 
-## Free Zen models (`oc2a-*`)
-
-The gateway was configured with `zen_keys` copied from an existing
-`opencode` CLI login, `anonymous: true` as a fallback, and `models.free_only:
-true`. No further action is needed. Availability is capped by OpenCode's daily
-free quota, which resets at 00:00 UTC.
-
-```bash
-voie models --json | jq '.data[] | select(.id | startswith("oc2a-"))'
-voie chat --model oc2a-hy4-flash-free "Hello"
-```
-
-## Go models (`oc2ago-*`): choose one option
-
-Both options end with the same result: `go_keys` or `go_oauth` is present in the
-gateway configuration, and `oc2ago-*` IDs become callable. Without **one** of
-them those IDs return an upstream authentication error.
-
-### Option A — Go API key
-
-1. Edit `~/.config/opencode-zen/config.json` and put your Go key in `go_keys`:
-
-   ```json
-   "go_keys": ["your-go-api-key"],
-   ```
-
-2. Reload the gateway configuration from the management UI or restart the
-   gateway:
-
-   ```bash
-   ~/.local/bin/opencode-zen -config ~/.config/opencode-zen/config.json
-   ```
-
-3. Check the resolver reports a Go credential, then call a model:
-
-   ```bash
-   curl -s http://127.0.0.1:8090/healthz | jq '.keys.go'
-   voie chat --model oc2ago-gpt-6-luna "Hello"
-   ```
-
-### Option B — Go device OAuth (no key in the config file)
-
-The management WebUI listens on `127.0.0.1:8091` only. Log in with the `admin`
-user and the password stored in the gateway configuration file.
-
-1. Open `http://127.0.0.1:8091`.
-2. Go to **Models & Quota** and start the **Go** device login.
-3. Open the verification URL in your browser, enter the displayed `user_code`,
-   authorize the request and select the organization/workspace if asked.
-4. The gateway stores and refreshes `go_oauth` itself. No API key is written to
-   the configuration file.
-
-Then verify and call:
+## Lifecycle commands
 
 ```bash
-curl -s http://127.0.0.1:8090/healthz | jq '.keys.go'
-voie chat --model oc2ago-gpt-6-luna "Hello"
+voie gateway list
+voie gateway opencode2api start
+voie gateway opencode2api status
+voie gateway opencode2api stop
 ```
 
-## Troubleshooting
+Connecting either OpenCode provider starts or reuses the same daemon. Other
+gateways appear only when their specs opt into persistent management; dashboard
+onboarding and services with their own lifecycle remain transient.
 
-- `401` from `127.0.0.1:8090` → `OPENCODE_ZEN_KEY` does not match the gateway's
-  `server_keys`.
-- `429 Free usage limit reached` on `oc2a-*` → the daily free quota is spent;
-  wait for 00:00 UTC.
-- Authentication errors on `oc2ago-*` → neither `go_keys` nor `go_oauth` is
-  configured, or the Go session needs to be reconnected in the WebUI.
+When `VOIE_OPENCODE_GATEWAY_URL` is set, VOIE uses that endpoint and does not
+start its own OpenCode2API daemon. Manage that gateway and its setup UI using
+its own installation's instructions.

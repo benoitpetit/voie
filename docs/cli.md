@@ -12,6 +12,8 @@ go build -o voie .
 ```text
 voie serve [--host HOST] [--port PORT]
 voie connect [provider] [--token TOKEN] [--field KEY=VALUE] [--list]
+voie gateway list
+voie gateway <name> start|status|stop
 voie install [provider] [--list] [--verbose]
 voie keys [provider]
 voie chat --model MODEL [--provider PROVIDER] [--fallback-model ID]... [PROMPT...]
@@ -126,6 +128,16 @@ agent CLI.
 `voie connect disconnect <provider>` removes the saved key and hides the
 provider's models. For CLI agents and gateways, it asks whether to delete
 installed files; `--remove-app` or `--keep-app` answers non-interactively.
+
+`voie gateway list` shows processes opted into VOIE's persistent local gateway
+manager. Start, inspect, and stop one with `voie gateway <name> start`,
+`status`, or `stop`. Dashboard onboarding flows and services with their own
+process lifecycle are not detached by this manager.
+
+`voie connect opencode-go` saves only VOIE's local API key and starts/reuses the
+OpenCode2API daemon. Go API key or OAuth setup is separate: use the isolated
+VOIE WebUI at `http://127.0.0.1:8091`. See
+[local gateway setup](local-gateway.md).
 
 `voie connect pplx-proxy` installs the optional Perplexity gateway. It opens a
 browser, captures the session cookie into the gateway `.env` with `0600`

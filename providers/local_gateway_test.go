@@ -106,6 +106,20 @@ func TestGatewayHealthTreatsAuthResponseAsAlive(t *testing.T) {
 	}
 }
 
+func TestPersistentGatewayHealthRejectsHTTPError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	}))
+	defer server.Close()
+	gateway := NewLocalGateway(LocalGatewaySpec{
+		Name: "persistent-health", BaseURL: server.URL, HealthPath: "/health", Persistent: true,
+	})
+	if gateway.healthy() {
+		t.Fatal("persistent gateway considered HTTP 500 healthy")
+	}
+}
+
 func TestGatewayRelativeBinaryResolvesAgainstDir(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "gateway")

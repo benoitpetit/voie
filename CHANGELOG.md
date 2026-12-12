@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.8 - 2026-12-12
+
+### Added
+
+- VOIE-managed persistent gateway lifecycle commands and an isolated OpenCode2API instance on loopback ports 8090/8091, separate from B0P config and OAuth state.
+
 ## v0.1.7 - 2026-12-10
 
 ### Fixed

@@ -29,8 +29,10 @@ import (
 type ExternalGatewaySpec struct {
 	Name            string
 	Label           string
+	Persistent      bool
 	Repo            string
 	Port            int
+	ListenerPorts   []int
 	Alias           string
 	Upstream        string
 	HealthPath      string
@@ -63,7 +65,8 @@ type ExternalGatewaySpec struct {
 var ExternalGateways = []ExternalGatewaySpec{
 	{
 		Name: "omniroute", Label: "OmniRoute", Repo: "https://github.com/cheaper-inference/OmniRoute",
-		Port: 20128, Alias: "omni-free", Upstream: "openrouter/free", HealthPath: "/healthz",
+		Persistent: false,
+		Port:       20128, Alias: "omni-free", Upstream: "openrouter/free", HealthPath: "/healthz",
 		Install:         []string{"npm", "install", "-g", "omniroute@latest"},
 		SetupHint:       "connect a provider in the OmniRoute dashboard and create a gateway API key",
 		AccountRequired: "dashboard+upstream",
@@ -75,7 +78,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "qoder2api", Label: "Qoder2API Hub", Repo: "https://github.com/shuishuipingan/qoder2api-hub",
-		Port: 8790, Alias: "qoder2-free", Upstream: "auto", HealthPath: "/health",
+		Persistent: false,
+		Port:       8790, Alias: "qoder2-free", Upstream: "auto", HealthPath: "/health",
 		FreeModels:      []string{"Auto"},
 		Deps:            [][]string{{"bash", "-c", "chmod +x *.sh"}},
 		SetupHint:       "open the dashboard (default password admin) and add your Qoder account",
@@ -88,7 +92,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "windsurfapi", Label: "WindsurfAPI", Repo: "https://github.com/dwgx/WindsurfAPI",
-		Port: 3003, Alias: "devin2-free", Upstream: "swe-2-flash-medium", HealthPath: "/health",
+		Persistent: false,
+		Port:       3003, Alias: "devin2-free", Upstream: "swe-2-flash-medium", HealthPath: "/health",
 		Deps:            [][]string{{"bash", "-c", "sed -i 's#/opt/windsurf#$HOME/.windsurf#g' setup.sh && bash setup.sh"}},
 		SetupHint:       "log in with a Windsurf/Devin account and set API_KEY in .env",
 		AccountRequired: "upstream",
@@ -100,7 +105,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "copilot-api", Label: "Copilot API", Repo: "https://github.com/caozhiyuan/copilot-api",
-		Port: 4141, Alias: "copilot2-free", Upstream: "auto", HealthPath: "/v1/models",
+		Persistent: false,
+		Port:       4141, Alias: "copilot2-free", Upstream: "auto", HealthPath: "/v1/models",
 		Install:         []string{"npm", "install", "-g", "@jeffreycao/copilot-api@latest"},
 		SetupHint:       "run the gateway once and complete provider setup (Copilot/Codex/xAI login)",
 		AccountRequired: "upstream",
@@ -112,7 +118,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "cursor-api-proxy", Label: "Cursor ACP Proxy", Repo: "https://github.com/anyrobert/cursor-api-proxy",
-		Port: 8765, Alias: "cursor2-free", Upstream: "auto", HealthPath: "/healthz",
+		Persistent: false,
+		Port:       8765, Alias: "cursor2-free", Upstream: "auto", HealthPath: "/healthz",
 		Install:         []string{"npm", "install", "-g", "cursor-api-proxy@latest"},
 		SetupHint:       "install the Cursor agent CLI and run `agent login` (or set CURSOR_API_KEY)",
 		AccountRequired: "upstream",
@@ -124,7 +131,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "codearts2api", Label: "CodeArts2API", Repo: "https://github.com/zhuweiyou/codearts2api",
-		Port: 8326, Alias: "codearts-free", Upstream: "opencode/mimo-v2.6-flash-free", HealthPath: "/healthz",
+		Persistent: true,
+		Port:       8326, ListenerPorts: []int{8326}, Alias: "codearts-free", Upstream: "opencode/mimo-v2.6-flash-free", HealthPath: "/healthz",
 		HealthPort: 8080, KeyFile: "~/.codearts2api/openai-gateway/api-key",
 		Deps:            [][]string{{"npm", "install", "-g", "pnpm@11"}, {"pnpm", "install"}, {"pnpm", "run", "build"}},
 		SetupHint:       "no account needed: the OpenCode anonymous channel serves mimo-v2.6-flash-free; key read from ~/.codearts2api/openai-gateway/api-key",
@@ -136,7 +144,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "cli2api", Label: "CLI2API", Repo: "https://github.com/caigee-cmd/cli2api",
-		Port: 3010, Alias: "cli2-free", Upstream: "qoder", HealthPath: "/health",
+		Persistent: false,
+		Port:       3010, Alias: "cli2-free", Upstream: "qoder", HealthPath: "/health",
 		Deps:            [][]string{{"go", "build", "-o", "gateway", "./cmd/server"}},
 		SetupHint:       "save the admin key, add an upstream account, then create a client key",
 		AccountRequired: "upstream",
@@ -148,7 +157,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "workbuddy2api", Label: "WorkBuddy2API", Repo: "https://github.com/hawklithm/workbuddy2api",
-		Port: 8787, Alias: "wb2-free", Upstream: "auto", HealthPath: "/health",
+		Persistent: false,
+		Port:       8787, Alias: "wb2-free", Upstream: "auto", HealthPath: "/health",
 		Install:         []string{"uv", "tool", "install", "workbuddy2api"},
 		SetupHint:       "link a CodeBuddy account at /admin or with --login",
 		AccountRequired: "upstream",
@@ -160,7 +170,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "freellmpool", Label: "FreeLLM Pool", Repo: "https://github.com/0xzr/freellmpool",
-		Port: 8083, Alias: "pool-free", Upstream: "auto", HealthPath: "/healthz",
+		Persistent: false,
+		Port:       8083, Alias: "pool-free", Upstream: "auto", HealthPath: "/healthz",
 		Install:         []string{"uv", "tool", "install", "freellmpool"},
 		SetupHint:       "works keyless out of the box; keyless routes send prompts to third parties",
 		AccountRequired: "none", AccountKind: "keyless routes (Pollinations, OVHcloud, Kilo, LLM7)",
@@ -169,7 +180,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "free-llm-router", Label: "Free LLM Proxy Router", Repo: "https://github.com/kaiser-data/free-llm-proxy-router",
-		Port: 8082, Alias: "flr-free", Upstream: "auto", HealthPath: "/health",
+		Persistent: false,
+		Port:       8082, Alias: "flr-free", Upstream: "auto", HealthPath: "/health",
 		Install:         []string{"sh", "-c", "curl -fsSL https://raw.githubusercontent.com/kaiser-data/free-llm-proxy-router/main/scripts/install.sh | sh"},
 		SetupHint:       "official free-tier API keys only; no OAuth or session reuse",
 		AccountRequired: "upstream", AccountKind: "official free API key (Groq, Gemini, OpenRouter, ...)",
@@ -178,7 +190,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "pplx-proxy", Label: "Perplexity (pplx-proxy)", Repo: "https://github.com/jamie950315/pplx-proxy.git",
-		Port: 8892, Alias: "pplx-auto", Upstream: "auto", HealthPath: "/health",
+		Persistent: true,
+		Port:       8892, Alias: "pplx-auto", Upstream: "auto", HealthPath: "/health",
 		FreeModels: []string{"auto"}, // only the auto lane is free on a free account
 		Deps: [][]string{
 			{"python3", "-m", "venv", "venv"},
@@ -196,7 +209,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "ollama", Label: "Ollama", Repo: "https://ollama.com",
-		Port: 11434, Alias: "ollama-local", Upstream: "qwen3.5:4b", HealthPath: "/api/tags",
+		Persistent: false,
+		Port:       11434, Alias: "ollama-local", Upstream: "qwen3.5:4b", HealthPath: "/api/tags",
 		Install:         []string{"sh", "-c", "curl -fsSL https://ollama.com/install.sh | sh"},
 		SetupHint:       "download a model first: ollama pull qwen3.5:4b (or any ID from `ollama list`; inference stays on your machine)",
 		AccountRequired: "none", AccountKind: "local models, no account",
@@ -205,7 +219,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "lmstudio", Label: "LM Studio", Repo: "https://lmstudio.ai",
-		Port: 1234, Alias: "lms-local", Upstream: "local-model", HealthPath: "/v1/models",
+		Persistent: false,
+		Port:       1234, Alias: "lms-local", Upstream: "local-model", HealthPath: "/v1/models",
 		ManualInstall:   "install LM Studio from https://lmstudio.ai and download a model in the GUI",
 		SetupHint:       "start the server in Developer tab or with `lms server start` after downloading a model",
 		AccountRequired: "none", AccountKind: "local models, no account",
@@ -214,7 +229,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "llamacpp", Label: "llama.cpp", Repo: "https://github.com/ggml-org/llama.cpp",
-		Port: 9931, Alias: "llamacpp-local", Upstream: "local-gguf", HealthPath: "/health",
+		Persistent: false,
+		Port:       9931, Alias: "llamacpp-local", Upstream: "local-gguf", HealthPath: "/health",
 		ManualInstall:   "build llama-server from https://github.com/ggml-org/llama.cpp and provide a GGUF model",
 		SetupHint:       "start with: llama-server --host 127.0.0.1 --port 9931 -m /path/to/model.gguf",
 		AccountRequired: "none", AccountKind: "local GGUF model, no account",
@@ -223,7 +239,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "9routerx", Label: "9routerx (safe lanes)", Repo: "https://github.com/yanstd888/9routerx",
-		Port: 20129, Alias: "9r-free", Upstream: "oc/big-pickle", HealthPath: "/v1/models",
+		Persistent: false,
+		Port:       20129, Alias: "9r-free", Upstream: "oc/big-pickle", HealthPath: "/v1/models",
 		Install: []string{"npm", "install", "-g", "9routerx"},
 		Env: map[string]string{
 			"PORT":     "20129",
@@ -240,7 +257,8 @@ var ExternalGateways = []ExternalGatewaySpec{
 	},
 	{
 		Name: "freellmapi", Label: "FreeLLMAPI", Repo: "https://github.com/tashfeenahmed/freellmapi",
-		Port: 3001, Alias: "flm-free", Upstream: "auto", HealthPath: "/api/ping",
+		Persistent: false,
+		Port:       3001, Alias: "flm-free", Upstream: "auto", HealthPath: "/api/ping",
 		Deps:         [][]string{{"docker", "compose", "up", "-d"}},
 		GeneratedEnv: []string{"ENCRYPTION_KEY"},
 		Env: map[string]string{
@@ -659,17 +677,19 @@ func NewExternalGateway(spec ExternalGatewaySpec) *ExternalGateway {
 	}
 	tokenSupplier := gatewayTokenSupplier(spec)
 	gateway := NewLocalGateway(LocalGatewaySpec{
-		Name:       spec.Name,
-		Binary:     spec.Start[0],
-		Args:       spec.Start[1:],
-		Dir:        gatewayDir(spec),
-		BaseURL:    "http://127.0.0.1:" + itoa(healthPort),
-		HealthPath: spec.HealthPath,
-		KeyEnv:     "VOIE_" + spec.Name + "_KEY",
-		Port:       spec.Port,
-		Env:        spec.Env,
-		EnvFile:    filepath.Join(gatewayDir(spec), ".env"),
-		Stop:       spec.Stop,
+		Name:          spec.Name,
+		Binary:        spec.Start[0],
+		Args:          spec.Start[1:],
+		Dir:           gatewayDir(spec),
+		BaseURL:       "http://127.0.0.1:" + itoa(healthPort),
+		HealthPath:    spec.HealthPath,
+		KeyEnv:        "VOIE_" + spec.Name + "_KEY",
+		Port:          spec.Port,
+		ListenerPorts: spec.ListenerPorts,
+		Env:           spec.Env,
+		EnvFile:       filepath.Join(gatewayDir(spec), ".env"),
+		Stop:          spec.Stop,
+		Persistent:    spec.Persistent,
 	})
 	cfg := openAIKeylessConfig{
 		Name:           spec.Name,

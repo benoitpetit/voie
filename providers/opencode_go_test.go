@@ -60,8 +60,36 @@ func TestOpenCodeGoHiddenWhenGatewayHasNoGoModels(t *testing.T) {
 	}
 }
 
+func TestOpenCodeGoHealthSeparatesGatewayFromAccountReadiness(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"status":"ok","models":{"go":0},"keys":{"go":0}}`)
+	}))
+	defer server.Close()
+	t.Setenv("VOIE_OPENCODE_GATEWAY_URL", server.URL)
+	info := NewOpenCodeGo().GetInfo()
+	if info.Working {
+		t.Fatal("Go account should not be ready without Go models/keys")
+	}
+	if info.URL != server.URL+"/healthz" {
+		t.Fatalf("health URL = %q", info.URL)
+	}
+}
+
+func TestOpenCodeGoHealthRejectsNonSuccessStatus(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `{"models":{"go":1},"keys":{"go":1}}`)
+	}))
+	defer server.Close()
+	t.Setenv("VOIE_OPENCODE_GATEWAY_URL", server.URL)
+	if NewOpenCodeGo().GetInfo().Working {
+		t.Fatal("OpenCode Go reported ready on HTTP 500")
+	}
+}
+
 func TestOpenCodeGoMapsFriendlyIDToGatewayAndKeepsResponseID(t *testing.T) {
 	t.Setenv("OPENCODE_ZEN_KEY", "test-gateway-key")
+	t.Setenv("VOIE_OPENCODE_GATEWAY_URL", "http://127.0.0.1:8090")
 	useKeylessProviderHandler(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.String() != "http://127.0.0.1:8090/v1/chat/completions" {
 			t.Errorf("request = %s %s", r.Method, r.URL.String())
@@ -93,6 +121,7 @@ func TestOpenCodeGoMapsFriendlyIDToGatewayAndKeepsResponseID(t *testing.T) {
 }
 
 func TestOpenCodeGoClassifiesUpstreamFailures(t *testing.T) {
+	t.Setenv("VOIE_OPENCODE_GATEWAY_URL", "http://127.0.0.1:8090")
 	for _, tc := range statusTable() {
 		t.Run(tc.name, func(t *testing.T) {
 			const secret = "gateway-internal-body"
@@ -105,6 +134,7 @@ func TestOpenCodeGoClassifiesUpstreamFailures(t *testing.T) {
 }
 
 func TestOpenCodeGoNetworkFailureIsTransient(t *testing.T) {
+	t.Setenv("VOIE_OPENCODE_GATEWAY_URL", "http://127.0.0.1:8090")
 	useKeylessProviderNetworkFailure(t)
 
 	_, err := NewOpenCodeGo().ChatCompletion(testProviderContext(),

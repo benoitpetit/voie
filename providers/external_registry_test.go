@@ -117,6 +117,23 @@ func TestExternalGatewaySpecsAreCoherent(t *testing.T) {
 	}
 }
 
+func TestExternalGatewayPersistenceIsExplicitAndExcludesDashboardFlows(t *testing.T) {
+	for _, spec := range ExternalGateways {
+		if spec.Persistent && spec.DashboardURL != "" {
+			t.Errorf("%s has a dashboard setup flow and must remain transient", spec.Name)
+		}
+		if spec.Persistent && spec.Stop != nil {
+			t.Errorf("%s has its own stop lifecycle and must remain transient", spec.Name)
+		}
+	}
+	if spec, _ := ExternalGatewayByName("pplx-proxy"); !spec.Persistent {
+		t.Error("pplx-proxy should use persistent lifecycle after its interactive account setup")
+	}
+	if spec, _ := ExternalGatewayByName("freellmapi"); spec.Persistent {
+		t.Error("freellmapi dashboard onboarding must remain transient")
+	}
+}
+
 func TestExternalGatewayCorrectedCommands(t *testing.T) {
 	omni, _ := ExternalGatewayByName("omniroute")
 	if got := strings.Join(omni.Start, " "); got != "omniroute" {
