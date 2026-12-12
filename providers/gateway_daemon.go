@@ -418,11 +418,6 @@ func newGatewayDaemonIdentity() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(value), nil
 }
 
-func manifestLogPath(name string) string {
-	path, _ := gatewayDaemonLogPath(name)
-	return path
-}
-
 func gatewayListenerActive(baseURL string) bool {
 	parsed, err := url.Parse(baseURL)
 	if err != nil || parsed.Host == "" {
