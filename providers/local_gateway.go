@@ -19,20 +19,25 @@ import (
 // LocalGatewaySpec describes an external gateway process that voie starts on
 // demand. The gateway owns upstream auth; voie only knows the local key.
 type LocalGatewaySpec struct {
-	Name       string
-	Binary     string
-	Args       []string
-	Dir        string
-	ConfigPath string
-	ConfigBody []byte
-	BaseURL    string
-	HealthPath string
-	HealthBody string // required substring in a healthy response; guards loopback ports
-	KeyEnv     string
-	Port       int
-	Env        map[string]string
-	EnvFile    string
-	Stop       []string
+	Name              string
+	Binary            string
+	Args              []string
+	Dir               string
+	ConfigPath        string
+	ConfigBody        []byte
+	BaseURL           string
+	HealthPath        string
+	HealthBody        string // required substring in a healthy response; guards loopback ports
+	KeyEnv            string
+	CredentialName    string
+	Port              int
+	ListenerPorts     []int
+	Env               map[string]string
+	EnvFile           string
+	Stop              []string
+	Persistent        bool
+	LogPath           string
+	RequireOwnProcess bool
 }
 
 // LocalGateway manages one loopback gateway process.
@@ -88,7 +93,11 @@ func (g *LocalGateway) localKey() string {
 	if err != nil {
 		return "voie-local"
 	}
-	if key := store.Token(g.spec.Name); key != "" {
+	name := g.spec.CredentialName
+	if name == "" {
+		name = g.spec.Name
+	}
+	if key := store.Token(name); key != "" {
 		return key
 	}
 	return "voie-local"
@@ -124,10 +133,11 @@ func (g *LocalGateway) healthy() bool {
 		return false
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return resp.StatusCode == http.StatusUnauthorized &&
+			g.spec.HealthBody == "" && !g.spec.Persistent && !g.spec.RequireOwnProcess
+	}
 	if g.spec.HealthBody != "" {
-		if resp.StatusCode != http.StatusOK {
-			return false
-		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		if err != nil || !strings.Contains(string(body), g.spec.HealthBody) {
 			return false
@@ -138,7 +148,10 @@ func (g *LocalGateway) healthy() bool {
 
 // Ensure starts the gateway if it is not already healthy.
 func (g *LocalGateway) Ensure(ctx context.Context) error {
-	if g.healthy() {
+	if g.spec.Persistent {
+		return g.StartPersistent(ctx)
+	}
+	if !g.spec.RequireOwnProcess && g.healthy() {
 		return nil
 	}
 	gatewayMu.Lock()
@@ -154,15 +167,8 @@ func (g *LocalGateway) Ensure(ctx context.Context) error {
 	if _, err := exec.LookPath(g.resolveBinary()); err != nil {
 		return err
 	}
-	if g.spec.ConfigPath != "" && len(g.spec.ConfigBody) > 0 {
-		if _, err := os.Stat(g.spec.ConfigPath); os.IsNotExist(err) {
-			if err := os.MkdirAll(filepath.Dir(g.spec.ConfigPath), 0o700); err != nil {
-				return err
-			}
-			if err := os.WriteFile(g.spec.ConfigPath, g.spec.ConfigBody, 0o600); err != nil {
-				return err
-			}
-		}
+	if err := g.ensureConfig(); err != nil {
+		return err
 	}
 	// Gateway lifetime is owned by the manager, not by the caller's request
 	// context: a request ending must not kill a shared local gateway.
@@ -197,11 +203,30 @@ func (g *LocalGateway) Ensure(ctx context.Context) error {
 	cmd.Stdin = strings.NewReader("")
 	// A real *os.File avoids os/exec's copying goroutines: a grandchild that
 	// inherits the write end would keep Wait() blocked forever otherwise.
-	cmd.Stdout = devNull
 	diagnostics := &lockedBuffer{}
-	cmd.Stderr = diagnostics
+	var output io.Writer = diagnostics
+	var log io.WriteCloser
+	if g.spec.LogPath != "" {
+		log, err = openBoundedGatewayLog(g.spec.LogPath)
+		if err != nil {
+			_ = devNull.Close()
+			return err
+		}
+		output = io.MultiWriter(diagnostics, log)
+	}
+	if log != nil {
+		cmd.Stdout = output
+		cmd.Stderr = output
+	} else {
+		cmd.Stdout = devNull
+		cmd.Stderr = diagnostics
+	}
 	setProcessGroup(cmd)
 	if err := cmd.Start(); err != nil {
+		_ = devNull.Close()
+		if log != nil {
+			_ = log.Close()
+		}
 		return err
 	}
 	running := &runningProcess{cmd: cmd, done: make(chan struct{}), spec: g.spec}
@@ -216,6 +241,9 @@ func (g *LocalGateway) Ensure(ctx context.Context) error {
 	go func() {
 		_ = cmd.Wait()
 		_ = devNull.Close()
+		if log != nil {
+			_ = log.Close()
+		}
 		// Signal exit before taking the lock so a waiter on done can proceed
 		// even while this goroutine is waiting for gatewayMu.
 		close(running.done)
@@ -226,7 +254,7 @@ func (g *LocalGateway) Ensure(ctx context.Context) error {
 		gatewayMu.Unlock()
 	}()
 	fail := func(cause error) error {
-		_ = cmd.Process.Kill()
+		killProcessGroup(cmd.Process.Pid)
 		select {
 		case <-running.done:
 		case <-time.After(5 * time.Second):
@@ -245,6 +273,22 @@ func (g *LocalGateway) Ensure(ctx context.Context) error {
 		}
 	}
 	return fail(fmt.Errorf("timed out after 15s"))
+}
+
+func (g *LocalGateway) ensureConfig() error {
+	if g.spec.ConfigPath == "" || len(g.spec.ConfigBody) == 0 {
+		return nil
+	}
+	if _, err := os.Stat(g.spec.ConfigPath); !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(g.spec.ConfigPath), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(g.spec.ConfigPath, g.spec.ConfigBody, 0o600); err != nil {
+		return err
+	}
+	return nil
 }
 
 // ShutdownGateways terminates every gateway started by this process.

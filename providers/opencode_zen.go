@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"strings"
@@ -65,6 +66,7 @@ func opencodeZenConfig() openAIKeylessConfig {
 		Description:    "Free OpenCode Zen models through a local opencode-zen gateway",
 		SupportsStream: true,
 		TokenSupplier:  opencodeGatewayKey,
+		Ensure:         ensureOpenCodeGateway,
 		ModelIDs: map[string]string{
 			"oc2a-beam-free":                   "beam-free",
 			"oc2a-big-pickle":                  "big-pickle",
@@ -79,6 +81,17 @@ func opencodeZenConfig() openAIKeylessConfig {
 			"oc2a-tidepool-alpha-free":         "tidepool-alpha-free",
 		},
 	}
+}
+
+func ensureOpenCodeGateway(ctx context.Context) error {
+	if strings.TrimSpace(os.Getenv("VOIE_OPENCODE_GATEWAY_URL")) != "" {
+		return nil
+	}
+	spec, err := opencode2APIGatewaySpec()
+	if err != nil {
+		return err
+	}
+	return NewLocalGateway(spec).Ensure(ctx)
 }
 
 var _ app.Provider = (*OpenCodeZen)(nil)

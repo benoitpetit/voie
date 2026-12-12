@@ -16,6 +16,7 @@ import (
 type ACPProviderSpec struct {
 	Name       string
 	Label      string
+	Persistent bool
 	Binary     string
 	AgentArgs  []string // ACP invocation; some CLIs use `acp`, others `--acp`
 	AuthCheck  []string // command whose exit status says whether the CLI is logged in
@@ -29,13 +30,13 @@ type ACPProviderSpec struct {
 
 // ACPProviders are opt-in bridges over the user's own agent CLI login.
 var ACPProviders = []ACPProviderSpec{
-	{Name: "codebuddy", Label: "CodeBuddy", Binary: "codebuddy", AgentArgs: []string{"--acp"}, AuthLogin: []string{"login"}, Alias: "cb-auto", Model: "auto", Port: 8093},
-	{Name: "minimax-code", Label: "MiniMax Code", Binary: "mcode", AgentArgs: []string{"acp"}, AuthLogin: []string{"login"}, Alias: "mm-auto", Model: "auto", Port: 8094},
-	{Name: "devin", Label: "Devin", Binary: "devin", AgentArgs: []string{"acp"}, AuthCheck: []string{"auth", "status"}, AuthLogin: []string{"auth", "login"}, Alias: "dv-auto", Model: "auto", Port: 8095},
-	{Name: "qoder", Label: "Qoder", Binary: "qoder", AgentArgs: []string{"--acp"}, AuthLogin: []string{"login"}, Alias: "qd-auto", Model: "auto", Port: 8096},
-	{Name: "copilot-cli", Label: "GitHub Copilot CLI", Binary: "copilot", AgentArgs: []string{"--acp"}, AuthLogin: []string{"login"}, Alias: "cp-auto", Model: "auto", Port: 8097},
-	{Name: "cursor", Label: "Cursor", Binary: "agent", AgentArgs: []string{"acp"}, AuthLogin: []string{"login"}, Alias: "cu-auto", Model: "auto", Port: 8098},
-	{Name: "hermes", Label: "Hermes Agent", Binary: "hermes", AgentArgs: []string{"acp"}, AuthLogin: []string{"model"}, Alias: "hm-auto", Model: "auto", Port: 8099},
+	{Name: "codebuddy", Label: "CodeBuddy", Persistent: true, Binary: "codebuddy", AgentArgs: []string{"--acp"}, AuthLogin: []string{"login"}, Alias: "cb-auto", Model: "auto", Port: 8093},
+	{Name: "minimax-code", Label: "MiniMax Code", Persistent: true, Binary: "mcode", AgentArgs: []string{"acp"}, AuthLogin: []string{"login"}, Alias: "mm-auto", Model: "auto", Port: 8094},
+	{Name: "devin", Label: "Devin", Persistent: true, Binary: "devin", AgentArgs: []string{"acp"}, AuthCheck: []string{"auth", "status"}, AuthLogin: []string{"auth", "login"}, Alias: "dv-auto", Model: "auto", Port: 8095},
+	{Name: "qoder", Label: "Qoder", Persistent: true, Binary: "qoder", AgentArgs: []string{"--acp"}, AuthLogin: []string{"login"}, Alias: "qd-auto", Model: "auto", Port: 8096},
+	{Name: "copilot-cli", Label: "GitHub Copilot CLI", Persistent: true, Binary: "copilot", AgentArgs: []string{"--acp"}, AuthLogin: []string{"login"}, Alias: "cp-auto", Model: "auto", Port: 8097},
+	{Name: "cursor", Label: "Cursor", Persistent: true, Binary: "agent", AgentArgs: []string{"acp"}, AuthLogin: []string{"login"}, Alias: "cu-auto", Model: "auto", Port: 8098},
+	{Name: "hermes", Label: "Hermes Agent", Persistent: true, Binary: "hermes", AgentArgs: []string{"acp"}, AuthLogin: []string{"model"}, Alias: "hm-auto", Model: "auto", Port: 8099},
 }
 
 func ACPProviderSpecByName(name string) (ACPProviderSpec, bool) {
@@ -68,6 +69,7 @@ func NewACPProvider(spec ACPProviderSpec) *ACPProvider {
 		HealthBody: `"service":"voie-bridge"`,
 		KeyEnv:     "VOIE_" + spec.Name + "_KEY",
 		Port:       spec.Port,
+		Persistent: spec.Persistent,
 	})
 	cfg := openAIKeylessConfig{
 		Name:           spec.Name,

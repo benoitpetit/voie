@@ -9,11 +9,15 @@ The registry has 53 providers in five groups. Only usable providers appear in
 These work without an account:
 
 `duckai`, `deepai`, `quillbot`, `yqcloud`, `jimmy`, `kilo`, `ovh`,
-`blockrun`, `pollinations`, `opencode-zen`, and `opencode-go`.
+`blockrun`, `pollinations`, and `opencode-zen` (subject to its upstream quota).
 
-The OpenCode providers relay through a local gateway on `127.0.0.1:8090`; see
-[OpenCode gateway setup](local-gateway.md). Duck.ai needs Chrome or Chromium on
-the host.
+The OpenCode providers relay through VOIE's isolated local gateway on
+`127.0.0.1:8090`; its WebUI is at `127.0.0.1:8091`. See
+[local gateway setup](local-gateway.md). Duck.ai needs Chrome or Chromium on the
+host.
+
+OpenCode Go (`opencode-go`) requires a Go API key or OAuth account in the local
+gateway; see [local gateway setup](local-gateway.md).
 
 ## Token APIs
 
@@ -57,7 +61,9 @@ disabled), and pplx-proxy.
 They are hidden until installed and carry account or terms-of-service risk.
 `voie install` shows their state and the next command; `voie install <name>`
 sets one up; `voie keys <name>` explains the account and local key policy.
-Installed gateways start automatically on first use.
+Specs explicitly opt into persistent management. Use `voie gateway list` to see
+those gateways and `voie gateway <name> start|status|stop` to manage them.
+Other gateways retain their existing transient or service-owned lifecycle.
 
 For gateways with a dashboard, `voie connect <gateway>` starts it, prints the
 dashboard URL, and waits for you to finish before stopping it. Copilot API and

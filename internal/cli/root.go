@@ -92,6 +92,8 @@ func NewRootCommand(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 	root.AddCommand(newClineBridgeCommand())
 	root.AddCommand(newInstallCommand())
 	root.AddCommand(newACPBridgeCommand())
+	root.AddCommand(newGatewayCommand())
+	root.AddCommand(newGatewayDaemonWorkerCommand())
 	root.AddCommand(newKeysCommand())
 	return root
 }

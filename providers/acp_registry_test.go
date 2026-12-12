@@ -22,6 +22,14 @@ func TestACPProvidersAreRegistered(t *testing.T) {
 	}
 }
 
+func TestACPBridgesOptIntoPersistentLifecycle(t *testing.T) {
+	for _, spec := range ACPProviders {
+		if !spec.Persistent {
+			t.Errorf("%s ACP bridge is not explicitly persistent", spec.Name)
+		}
+	}
+}
+
 func TestHermesACPProviderSpec(t *testing.T) {
 	spec, ok := ACPProviderSpecByName("hermes")
 	if !ok {

@@ -25,6 +25,7 @@ func opencodeGoConfig() openAIKeylessConfig {
 		Description:    "OpenCode Go models via a local gateway; requires a Go API key or OAuth connection in the gateway",
 		SupportsStream: true,
 		TokenSupplier:  opencodeGatewayKey,
+		Ensure:         ensureOpenCodeGateway,
 		ModelIDs: map[string]string{
 			"oc2ago-gpt-6.2-astra":     "gpt-6.2-astra",
 			"oc2ago-gpt-6.2-sol":       "gpt-6.2-sol",
@@ -69,6 +70,10 @@ func (p *OpenCodeGo) GetInfo() app.ProviderInfo {
 		return info
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		info.Working = false
+		return info
+	}
 	var health struct {
 		Models struct {
 			Go int `json:"go"`

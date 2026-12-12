@@ -91,6 +91,8 @@ MCP client configuration:
 - `voie install` lists installable local gateways and their next step.
 - `voie connect <provider>` saves a token or starts an upstream login.
 - `voie keys <provider>` prints where to get a credential.
+- `voie gateway list` and `voie gateway <name> start|status|stop` manage
+  opted-in persistent local gateways.
 - `voie connect disconnect <provider> --remove-app` removes the saved key and
   installed files.
 
@@ -137,7 +139,7 @@ Remote skills appear in `voie models` like any other model.
 - [HTTP API](api-reference.md): endpoints, errors, and OpenAI compatibility.
 - [Architecture](docs/architecture.md): shared service and transport layout.
 - [Deployment](docs/deploy-coolify.md): hosted origin on Coolify.
-- [Local gateway](docs/local-gateway.md): OpenCode Zen and Go relay.
+- [Local gateway](docs/local-gateway.md): isolated OpenCode2API and gateway lifecycle.
 - [Agent Skill](skills/voie/SKILL.md): portable instructions for coding agents.
 
 Public services receive the prompts you send them. Keep secrets out of requests

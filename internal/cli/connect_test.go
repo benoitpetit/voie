@@ -214,6 +214,11 @@ func TestConnectInstallsGatewayToolchain(t *testing.T) {
 
 func TestConnectOpencodeUsesLocalKey(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	t.Setenv("VOIE_OPENCODE_GATEWAY_URL", server.URL)
 	var gotProvider, gotToken string
 	check := func(provider, token string) error {
 		gotProvider, gotToken = provider, token
@@ -224,6 +229,107 @@ func TestConnectOpencodeUsesLocalKey(t *testing.T) {
 	}
 	if gotProvider != "opencode-zen" || gotToken != "voie-local" {
 		t.Errorf("check called with (%q, %q)", gotProvider, gotToken)
+	}
+}
+
+func TestConnectOpenCodeGoReportsHealthyGatewayWithoutGoAccount(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"ok","models":{"go":0},"keys":{"go":0}}`))
+	}))
+	defer server.Close()
+	t.Setenv("VOIE_OPENCODE_GATEWAY_URL", server.URL)
+	var started string
+	previousStart := startManagedGateway
+	startManagedGateway = func(_ context.Context, name string) error {
+		started = name
+		return nil
+	}
+	t.Cleanup(func() { startManagedGateway = previousStart })
+	stdout, _, err := runConnect(t, []string{"opencode-go", "--token", "voie-local"}, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started != "" {
+		t.Fatalf("started managed gateway %q despite explicit endpoint override", started)
+	}
+	for _, want := range []string{"healthy", "Go API key", "OAuth", "configured OpenCode gateway"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("connect output %q missing %q", stdout, want)
+		}
+	}
+	if strings.Contains(stdout, "8091") {
+		t.Errorf("connect misdirected external endpoint setup to VOIE WebUI: %q", stdout)
+	}
+	if strings.Contains(stdout, "voie-local") {
+		t.Errorf("connect output leaked local key: %q", stdout)
+	}
+}
+
+func TestConnectOpenCodeStartsManagedGatewayByDefault(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VOIE_OPENCODE_GATEWAY_URL", "")
+	var started string
+	previousStart := startManagedGateway
+	startManagedGateway = func(_ context.Context, name string) error {
+		started = name
+		return nil
+	}
+	t.Cleanup(func() { startManagedGateway = previousStart })
+	if _, _, err := runConnect(t, []string{"opencode-zen", "--token", "voie-local"}, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if started != "opencode2api" {
+		t.Fatalf("started gateway %q, want opencode2api", started)
+	}
+}
+
+func TestConnectOpenCodeGoSharesCustomLocalKeyWithZen(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VOIE_OPENCODE_GATEWAY_URL", "http://127.0.0.1:8090")
+	if _, _, err := runConnect(t, []string{"opencode-go", "--token", "custom-local-key"}, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	store, err := config.LoadCredentials()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.Raw("opencode-go") != "custom-local-key" || store.Raw("opencode-zen") != "custom-local-key" {
+		t.Fatalf("shared local credentials = Go:%q Zen:%q", store.Raw("opencode-go"), store.Raw("opencode-zen"))
+	}
+}
+
+func TestDisconnectStopsPersistentGatewayBeforeRemovingCredential(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	store, err := config.LoadCredentials()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Set("opencode-go", "local-key"); err != nil {
+		t.Fatal(err)
+	}
+	var stopped string
+	credentialPresentDuringStop := false
+	previousStop := stopManagedGateway
+	stopManagedGateway = func(_ context.Context, name string) error {
+		stopped = name
+		current, _ := config.LoadCredentials()
+		credentialPresentDuringStop = current.Raw("opencode-go") == "local-key"
+		return nil
+	}
+	t.Cleanup(func() { stopManagedGateway = previousStop })
+	if _, _, err := runConnect(t, []string{"disconnect", "opencode-go"}, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if stopped != "opencode2api" {
+		t.Fatalf("stopped gateway %q, want opencode2api", stopped)
+	}
+	updated, err := config.LoadCredentials()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !credentialPresentDuringStop || updated.Raw("opencode-go") != "" {
+		t.Fatal("disconnect must stop the daemon before removing its credential")
 	}
 }
 

@@ -57,6 +57,8 @@ var connectInstaller = install.Ensure
 
 var startClineBridge = providers.StartClineBridge
 var startACPBridge = providers.StartACPBridge
+var startManagedGateway = providers.StartGateway
+var stopManagedGateway = providers.StopGateway
 
 var errConnectCanceled = errors.New("connect canceled")
 
@@ -121,6 +123,11 @@ func newConnectCommand(check tokenChecker) *cobra.Command {
 					}
 					fmt.Fprintf(command.OutOrStdout(), "%s disconnected; the saved key, endpoint and card have been removed.\n", args[1])
 					return nil
+				}
+				if gateway, ok := providers.PersistentGatewayForProvider(args[1]); ok {
+					if err := stopManagedGateway(command.Context(), gateway); err != nil {
+						return fmt.Errorf("stop %s gateway: %w", gateway, err)
+					}
 				}
 				if err := store.Delete(args[1]); err != nil {
 					return fmt.Errorf("disconnect %s: %w", args[1], err)
@@ -206,6 +213,10 @@ func newConnectCommand(check tokenChecker) *cobra.Command {
 					return fmt.Errorf("validate %s token: %w", provider, err)
 				}
 			}
+			if provider == "opencode-zen" || provider == "opencode-go" {
+				supplied["opencode-zen"] = supplied[provider]
+				supplied["opencode-go"] = supplied[provider]
+			}
 			// Save only once every field is known: a cancellation on the second
 			// field must not leave a half-configured provider behind.
 			previous := make(map[string]string, len(supplied))
@@ -243,6 +254,15 @@ func newConnectCommand(check tokenChecker) *cobra.Command {
 				}
 			}
 			saved = true
+			if (provider == "opencode-zen" || provider == "opencode-go") &&
+				strings.TrimSpace(os.Getenv("VOIE_OPENCODE_GATEWAY_URL")) == "" {
+				if err := stopManagedGateway(command.Context(), "opencode2api"); err != nil {
+					return fmt.Errorf("refresh OpenCode2API gateway: %w", err)
+				}
+				if err := startManagedGateway(command.Context(), "opencode2api"); err != nil {
+					return fmt.Errorf("start OpenCode2API gateway: %w", err)
+				}
+			}
 			if isGatewayProvider(provider) {
 				binary, err := connectInstaller(command.Context(), provider)
 				if err != nil {
@@ -256,6 +276,11 @@ func newConnectCommand(check tokenChecker) *cobra.Command {
 				if spec, ok := providers.ACPProviderSpecByName(provider); ok {
 					if err := ensureACPAuth(command, binary, spec.AuthCheck, spec.AuthLogin, input); err != nil {
 						return fmt.Errorf("%s auth: %w", provider, err)
+					}
+					if spec.Persistent {
+						if err := stopManagedGateway(command.Context(), provider); err != nil {
+							return fmt.Errorf("refresh %s bridge: %w", provider, err)
+						}
 					}
 					if err := startACPBridge(command.Context(), provider); err != nil {
 						bridgeError = true
@@ -274,6 +299,15 @@ func newConnectCommand(check tokenChecker) *cobra.Command {
 				}
 			}
 			fmt.Fprintf(command.OutOrStdout(), "%s connected\n", provider)
+			if provider == "opencode-go" {
+				if providers.NewOpenCodeZen().GetInfo().Working && !providers.NewOpenCodeGo().GetInfo().Working {
+					if strings.TrimSpace(os.Getenv("VOIE_OPENCODE_GATEWAY_URL")) != "" {
+						fmt.Fprintln(command.OutOrStdout(), "The configured OpenCode gateway is healthy; add a Go API key or complete Go OAuth in that gateway's setup UI.")
+					} else {
+						fmt.Fprintln(command.OutOrStdout(), "OpenCode2API is healthy; add a Go API key or complete Go OAuth in the VOIE gateway WebUI at http://127.0.0.1:8091")
+					}
+				}
+			}
 			return nil
 		},
 	}
@@ -410,6 +444,11 @@ func connectExternalGateway(command *cobra.Command, spec providers.ExternalGatew
 		}
 		if err := providers.SetGatewayEnvValue(spec.Name, "PPLX_COOKIE", cookie); err != nil {
 			return fmt.Errorf("save Perplexity cookie: %w", err)
+		}
+	}
+	if spec.Persistent {
+		if err := stopManagedGateway(command.Context(), spec.Name); err != nil {
+			return fmt.Errorf("refresh %s gateway: %w", spec.Name, err)
 		}
 	}
 	if err := startExternalGateway(spec.Name); err != nil {
